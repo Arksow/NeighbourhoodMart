@@ -1,0 +1,15 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Customer Male Locomotion
+  m_Controller: {fileID: 9100000, guid: 0a1d424e7077c409681f54b3534d2fc5, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: 7400000, guid: 47eef0c666c4741d087b5ceaf26e9af5, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 1e30269d7e4a746cb944f82f2ee0e43c, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: f5aae52a5b38d46a7a0b64f9210b423c, type: 2}
+    m_OverrideClip: {fileID: 7400000, guid: 82fd015a31694417cadee0fcbcebe6c7, type: 2}

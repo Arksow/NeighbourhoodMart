@@ -1,0 +1,127 @@
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
+
+// Advance the store clock and light the neighbourhood based on the time of day.
+public sealed class DayNightCycle : MonoBehaviour
+{
+    const int MinutesPerDay = 24 * 60;
+
+    // Pacing and scene references for the clock and outdoor lighting.
+    [SerializeField, Min(30f), Tooltip("Real-time seconds for one full in-game day.")]
+    float secondsPerDay = 480f;
+    [SerializeField, Range(0f, 23.99f)] float startingHour = 8f;
+    [SerializeField] Text clockText;
+    [SerializeField] Light sun;
+    [SerializeField] Light[] exteriorLights;
+
+    // Lighting colors blend from cool nights through warm twilight to bright daylight.
+    static readonly Color NightSky = new Color32(42, 53, 83, 255);
+    static readonly Color DaySky = new Color32(138, 168, 202, 255);
+    static readonly Color NightHorizon = new Color32(27, 36, 56, 255);
+    static readonly Color DayHorizon = new Color32(144, 155, 170, 255);
+    static readonly Color NightGround = new Color32(17, 22, 29, 255);
+    static readonly Color DayGround = new Color32(77, 71, 64, 255);
+    static readonly Color DaySun = new Color32(255, 247, 229, 255);
+    static readonly Color Twilight = new Color32(244, 157, 118, 255);
+    static readonly int SkyTint = Shader.PropertyToID("_SkyTint");
+    static readonly int GroundColor = Shader.PropertyToID("_GroundColor");
+    static readonly int Exposure = Shader.PropertyToID("_Exposure");
+
+    double elapsedMinutes;
+    int displayedMinute = -1;
+    float daytimeIntensity;
+    Material originalSky;
+    Material runtimeSky;
+
+    // Set the starting time and make a scene-local copy of the sky material.
+    void Awake()
+    {
+        elapsedMinutes = startingHour * 60d;
+        daytimeIntensity = sun.intensity;
+        RenderSettings.sun = sun;
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        originalSky = RenderSettings.skybox;
+        if (originalSky != null && originalSky.HasProperty(Exposure)
+            && originalSky.HasProperty(SkyTint) && originalSky.HasProperty(GroundColor))
+        {
+            runtimeSky = new Material(originalSky);
+            RenderSettings.skybox = runtimeSky;
+        }
+        UpdateClock();
+        UpdateLighting();
+    }
+
+    // Advance with gameplay time and update the visuals from the same clock.
+    void Update()
+    {
+        elapsedMinutes += Time.deltaTime * (MinutesPerDay / secondsPerDay);
+        UpdateClock();
+        UpdateLighting();
+    }
+
+    // Show the current day and 24-hour time, with midnight starting the next day.
+    void UpdateClock()
+    {
+        int minute = (int)elapsedMinutes;
+        if (minute == displayedMinute)
+        {
+            return;
+        }
+
+        displayedMinute = minute;
+        int day = minute / MinutesPerDay + 1;
+        int timeOfDay = minute % MinutesPerDay;
+        clockText.text = $"Day {day}  ·  {timeOfDay / 60:00}:{timeOfDay % 60:00}";
+    }
+
+    // Move the sun and blend the sky, ambient light and exterior lamp intensity.
+    void UpdateLighting()
+    {
+        float hour = (float)(elapsedMinutes % MinutesPerDay) / 60f;
+        float orbit = (hour - 6f) * 15f;
+        float elevation = Mathf.Sin(orbit * Mathf.Deg2Rad) * 65f;
+        float sunlight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, 24f, elevation));
+        float daylight = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-10f, 24f, elevation));
+        float twilight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Abs(elevation) / 18f);
+
+        sun.transform.rotation = Quaternion.Euler(elevation, orbit - 120f, 0f);
+        sun.intensity = daytimeIntensity * sunlight;
+        sun.color = Color.Lerp(DaySun, Twilight, twilight * .55f);
+
+        RenderSettings.ambientSkyColor = Color.Lerp(NightSky, DaySky, daylight);
+        RenderSettings.ambientEquatorColor = Color.Lerp(Color.Lerp(NightHorizon, DayHorizon, daylight), Twilight, twilight * .19f);
+        RenderSettings.ambientGroundColor = Color.Lerp(NightGround, DayGround, daylight);
+        RenderSettings.reflectionIntensity = Mathf.Lerp(.18f, 1f, daylight);
+
+        if (runtimeSky != null)
+        {
+            Color skyTint = Color.Lerp(new Color32(57, 71, 118, 255), new Color32(128, 128, 128, 255), daylight);
+            runtimeSky.SetColor(SkyTint, Color.Lerp(skyTint, Twilight, twilight * .30f));
+            runtimeSky.SetColor(GroundColor, Color.Lerp(NightGround, DayGround, daylight));
+            runtimeSky.SetFloat(Exposure, Mathf.Lerp(.14f, 1.26f, daylight));
+        }
+
+        // Exterior fixtures turn on at dusk and switch off after sunrise.
+        foreach (Light fixture in exteriorLights)
+        {
+            if (fixture != null)
+            {
+                fixture.enabled = elevation < 2f;
+            }
+        }
+    }
+
+    // Release the runtime sky without changing the source material.
+    void OnDestroy()
+    {
+        if (runtimeSky != null)
+        {
+            if (RenderSettings.skybox == runtimeSky)
+            {
+                RenderSettings.skybox = originalSky;
+            }
+            Destroy(runtimeSky);
+        }
+    }
+}

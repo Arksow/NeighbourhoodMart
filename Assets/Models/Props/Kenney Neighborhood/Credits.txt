@@ -1,0 +1,5 @@
+Exterior models by Kenney. License: CC0 1.0 Universal.
+https://kenney.nl/assets/city-kit-roads
+https://kenney.nl/assets/city-kit-suburban
+https://kenney.nl/assets/nature-kit
+Selected GLB files were obtained from the public CC0 mirror at https://github.com/Hidencod/tge-assets and converted to FBX. Unity materials were prepared for URP.

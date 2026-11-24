@@ -1,0 +1,3 @@
+Vehicle models by Kenney, Car Kit (CC0 1.0 Universal).
+Source: https://kenney.nl/assets/car-kit
+Selected GLB files obtained from https://github.com/Hidencod/tge-assets and converted to FBX.
