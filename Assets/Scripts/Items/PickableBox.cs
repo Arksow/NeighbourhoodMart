@@ -1,7 +1,7 @@
 using UnityEngine;
 
-// Owns the carton physics and delegates flap movement to BoxAnimation.
-[RequireComponent(typeof(Rigidbody), typeof(BoxCollider), typeof(BoxAnimation))]
+// Handles pickup and drop physics for cartons and individual recovered products.
+[RequireComponent(typeof(Rigidbody), typeof(BoxCollider))]
 public sealed class PickableBox : MonoBehaviour
 {
     Rigidbody body;
@@ -25,15 +25,36 @@ public sealed class PickableBox : MonoBehaviour
     public Sprite ProductImage { get; private set; }
     public GameObject ShelfModel { get; private set; }
     public RetailPrice SellingPrice { get; private set; }
+    public bool RequiresRefrigeration { get; private set; }
+    public bool IsLooseStock { get; private set; }
+    public Quaternion CarryRotation => IsLooseStock ? Quaternion.identity : Quaternion.Euler(-90f, 0f, 0f);
+
+    // Configure a single item dropped at checkout to use the regular stocking interaction.
+    public void BeginLooseStockFall(GameObject model, RetailPrice sellingPrice, bool requiresRefrigeration)
+    {
+        IsLooseStock = true;
+        Contents = sellingPrice.ProductName;
+        Units = 1;
+        ProductImage = sellingPrice.ProductImage;
+        ShelfModel = model;
+        SellingPrice = sellingPrice;
+        RequiresRefrigeration = requiresRefrigeration;
+        startsAtRest = false;
+        body.mass = .15f;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        body.WakeUp();
+        UpdateStockName();
+    }
 
     // Set the delivered product and steady the carton horizontally while gravity lowers it.
-    public void BeginDeliveryFall(string contents, int units, Sprite productImage, GameObject shelfModel, RetailPrice sellingPrice)
+    public void BeginDeliveryFall(string contents, int units, Sprite productImage, GameObject shelfModel, RetailPrice sellingPrice, bool requiresRefrigeration = false)
     {
         Contents = contents;
         Units = units;
         ProductImage = productImage;
         ShelfModel = shelfModel;
         SellingPrice = sellingPrice;
+        RequiresRefrigeration = requiresRefrigeration;
         UpdateStockName();
         if (productImage != null)
         {
@@ -62,7 +83,7 @@ public sealed class PickableBox : MonoBehaviour
     // Keep the carton name in the hierarchy consistent with its contents.
     void UpdateStockName()
     {
-        gameObject.name = $"{Contents} ×{Units} Carton";
+        gameObject.name = IsLooseStock ? $"Dropped {Contents}" : $"{Contents} ×{Units} Carton";
     }
 
     // Mount the carried carton on a rack surface and close its flaps.
@@ -80,7 +101,7 @@ public sealed class PickableBox : MonoBehaviour
         carryAnchor = null;
         IsHeld = false;
         boxCollider.enabled = true;
-        boxAnimation.Close();
+        boxAnimation?.Close();
     }
 
     // Cache once and let the tightly packed display start at rest.
@@ -124,9 +145,9 @@ public sealed class PickableBox : MonoBehaviour
         IsHeld = true;
         transform.SetParent(anchor, true);
         transform.localPosition = Vector3.zero;
-        transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+        transform.localRotation = CarryRotation;
         FollowAnchor();
-        boxAnimation.Open();
+        boxAnimation?.Open();
     }
 
     // Update the physics pose as well as the Transform after the camera moves.
@@ -136,7 +157,7 @@ public sealed class PickableBox : MonoBehaviour
         {
             return;
         }
-        Quaternion rotation = carryAnchor.rotation * Quaternion.Euler(-90f, 0f, 0f);
+        Quaternion rotation = carryAnchor.rotation * CarryRotation;
         transform.SetPositionAndRotation(carryAnchor.position, rotation);
         body.position = carryAnchor.position;
         body.rotation = rotation;
@@ -172,6 +193,6 @@ public sealed class PickableBox : MonoBehaviour
         body.angularVelocity = Vector3.zero;
         body.interpolation = restingInterpolation;
         body.WakeUp();
-        boxAnimation.Close();
+        boxAnimation?.Close();
     }
 }

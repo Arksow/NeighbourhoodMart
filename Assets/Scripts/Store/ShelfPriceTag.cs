@@ -1,12 +1,11 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-// Display a product's unit and carton prices on a shelf tag that the player can aim at.
+// Display a product's unit price on a shelf tag that the player can aim at.
 public sealed class ShelfPriceTag : MonoBehaviour
 {
     public RetailPrice Price { get; private set; }
     Text unit;
-    Text carton;
 
     // Build a small world-space label and give its face a collider for click targeting.
     public static ShelfPriceTag Place(Transform section, Vector3 position, Quaternion rotation, RetailPrice price)
@@ -26,9 +25,13 @@ public sealed class ShelfPriceTag : MonoBehaviour
 
         var tag = label.AddComponent<ShelfPriceTag>();
         tag.Price = price;
-        AddLine(rect, "Product Name", 19, 21, FontStyle.Bold).text = price.ProductName;
-        tag.unit = AddLine(rect, "Unit Price", -2, 20, FontStyle.Bold);
-        tag.carton = AddLine(rect, "Carton Price", -22, 16, FontStyle.Normal);
+        // Fit long names in their own area above the price.
+        var productName = AddText(rect, "Product Name", 15, 36, 21);
+        productName.resizeTextForBestFit = true;
+        productName.resizeTextMinSize = 12;
+        productName.resizeTextMaxSize = 21;
+        productName.text = price.ProductName;
+        tag.unit = AddText(rect, "Unit Price", -19, 26, 20);
         price.Changed += tag.UpdatePrices;
         tag.UpdatePrices();
         return tag;
@@ -38,22 +41,21 @@ public sealed class ShelfPriceTag : MonoBehaviour
     void UpdatePrices()
     {
         unit.text = $"{Price.UnitPrice} / unit";
-        carton.text = $"{Price.CartonPrice} / carton";
     }
 
-    // Keep each line centered within the row label.
-    static Text AddLine(Transform parent, string name, int y, int fontSize, FontStyle style)
+    // Keep each text block centered within its part of the label.
+    static Text AddText(Transform parent, string name, int y, int height, int fontSize)
     {
         var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
         rect.SetParent(parent, false);
-        rect.sizeDelta = new Vector2(262, 23);
+        rect.sizeDelta = new Vector2(262, height);
         rect.anchoredPosition = new Vector2(0f, y);
         var line = rect.gameObject.AddComponent<Text>();
         line.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         line.fontSize = fontSize;
-        line.fontStyle = style;
+        line.fontStyle = FontStyle.Bold;
         line.alignment = TextAnchor.MiddleCenter;
-        line.verticalOverflow = VerticalWrapMode.Overflow;
+        line.verticalOverflow = VerticalWrapMode.Truncate;
         line.color = new Color32(25, 43, 48, 255);
         line.raycastTarget = false;
         return line;

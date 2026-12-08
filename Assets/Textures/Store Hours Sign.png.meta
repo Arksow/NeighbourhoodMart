@@ -1,0 +1,19 @@
+fileFormatVersion: 2
+guid: 5b399751937a4f3fbb08aa077c53cbd2
+TextureImporter:
+  serializedVersion: 13
+  mipmaps:
+    enableMipMap: 0
+    sRGBTexture: 1
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  maxTextureSize: 1024
+  nPOTScale: 0
+  textureType: 0
+  textureShape: 1
+  userData: 'Open and Closed Signs by jhnri4 (CC0), https://openclipart.org/detail/149551/open-and-closed-signs'

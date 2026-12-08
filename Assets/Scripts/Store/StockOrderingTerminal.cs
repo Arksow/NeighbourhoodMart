@@ -12,38 +12,54 @@ public sealed class StockOrderingTerminal : MonoBehaviour
         public readonly string Name;
         public readonly int Units;
         public readonly int Cost;
+        public readonly int UnlockCost;
         public readonly Sprite Image;
         public readonly GameObject ShelfModel;
         public readonly RetailPrice Price;
+        public readonly bool RequiresRefrigeration;
 
-        public Product(string name, int units, int cost, Sprite image, GameObject shelfModel)
+        public Product(string name, int units, int cost, Sprite image, GameObject shelfModel, bool requiresRefrigeration = false, int unlockCost = 1000)
         {
             Name = name;
             Units = units;
             Cost = cost;
+            UnlockCost = unlockCost;
             Image = image;
             ShelfModel = shelfModel;
-            // Start retail prices at approximately 50% above the wholesale cost per unit.
-            Price = new RetailPrice(name, units, Mathf.RoundToInt(1.5f * cost / units));
+            RequiresRefrigeration = requiresRefrigeration;
+            // Start at wholesale cost per unit and share the same editable price across all cartons.
+            int unitCost = (int)Math.Round(cost / (decimal)units, MidpointRounding.AwayFromZero);
+            Price = new RetailPrice(name, units, unitCost, unitCost, image);
         }
     }
 
+    // Keep catalog entries editable in the Inspector and create one shared retail price for each.
+    [Serializable]
+    struct CatalogEntry
+    {
+        public string Name;
+        [Min(1)] public int Units;
+        [Min(1)] public int Cost;
+        public bool StartsUnlocked;
+        public Sprite Image;
+        public GameObject ShelfModel;
+        public bool RequiresRefrigeration;
+    }
+
     [SerializeField, Min(0)] int startingCash = 15000;
+    [SerializeField, Min(1), Tooltip("One-time fee for the first locked product, in cents.")]
+    int productUnlockCost = 1000;
+    [SerializeField, Min(1), Tooltip("Increase in the unlock fee for each successive locked product, in cents.")]
+    int productUnlockCostStep = 100;
     [SerializeField] Text cashHud;
     [SerializeField] PickableBox cartonPrefab;
     [SerializeField] Transform deliverySpot;
     [SerializeField, Min(.1f)] float deliveryDropHeight = 1.8f;
-    [SerializeField] Sprite cannedFoodImage;
-    [SerializeField] Sprite softDrinksImage;
-    [SerializeField] Sprite cerealImage;
-    [SerializeField] Sprite snackPacksImage;
-    [SerializeField] GameObject cannedFoodModel;
-    [SerializeField] GameObject softDrinksModel;
-    [SerializeField] GameObject cerealModel;
-    [SerializeField] GameObject snackPacksModel;
+    [SerializeField] CatalogEntry[] products;
 
     readonly Queue<Product> pendingOrders = new Queue<Product>();
     Product[] catalog;
+    bool[] unlockedProducts;
     StockOrderingMenu menu;
     Rigidbody arrivingCarton;
     int balance;
@@ -60,13 +76,21 @@ public sealed class StockOrderingTerminal : MonoBehaviour
     // Build the catalog and cache the carton dimensions used for delivery checks.
     void Awake()
     {
-        catalog = new[]
+        catalog = new Product[products.Length];
+        unlockedProducts = new bool[products.Length];
+        int nextUnlockCost = productUnlockCost;
+        // Only locked products advance the fee so starter products can be ordered immediately.
+        for (int index = 0; index < products.Length; index++)
         {
-            new Product("Canned food", 12, 1800, cannedFoodImage, cannedFoodModel),
-            new Product("Soft drinks", 12, 2400, softDrinksImage, softDrinksModel),
-            new Product("Cereal", 8, 2600, cerealImage, cerealModel),
-            new Product("Snack packs", 16, 3200, snackPacksImage, snackPacksModel)
-        };
+            CatalogEntry entry = products[index];
+            unlockedProducts[index] = entry.StartsUnlocked;
+            catalog[index] = new Product(entry.Name, entry.Units, entry.Cost, entry.Image, entry.ShelfModel,
+                entry.RequiresRefrigeration, entry.StartsUnlocked ? 0 : nextUnlockCost);
+            if (!entry.StartsUnlocked)
+            {
+                nextUnlockCost += productUnlockCostStep;
+            }
+        }
         var collider = cartonPrefab.GetComponent<BoxCollider>();
         Vector3 scale = cartonPrefab.transform.localScale;
         cartonHalfSize = Vector3.Scale(collider.size, scale) * .5f;
@@ -79,7 +103,7 @@ public sealed class StockOrderingTerminal : MonoBehaviour
         balance = startingCash;
         UpdateCashHud();
         menu = GetComponent<StockOrderingMenu>();
-        menu.Initialize(catalog, Buy);
+        menu.Initialize(catalog, unlockedProducts, Unlock, Buy);
     }
 
     // Dispatch queued orders once the previous carton settles and the path clears.
@@ -97,15 +121,27 @@ public sealed class StockOrderingTerminal : MonoBehaviour
         }
     }
 
-    // Pick one to three distinct products for a customer's trip.
+    // Pick shopping requests from the products made available in this run.
     public Product[] ChooseShoppingList()
     {
-        var choices = (Product[])catalog.Clone();
-        int count = UnityEngine.Random.Range(1, Mathf.Min(3, choices.Length) + 1);
+        var choices = new List<Product>(catalog.Length);
+        for (int i = 0; i < catalog.Length; i++)
+        {
+            if (unlockedProducts[i])
+            {
+                choices.Add(catalog[i]);
+            }
+        }
+        if (choices.Count == 0)
+        {
+            return Array.Empty<Product>();
+        }
+
+        int count = UnityEngine.Random.Range(1, Mathf.Min(3, choices.Count) + 1);
         var list = new Product[count];
         for (int i = 0; i < count; i++)
         {
-            int index = UnityEngine.Random.Range(i, choices.Length);
+            int index = UnityEngine.Random.Range(i, choices.Count);
             (choices[i], choices[index]) = (choices[index], choices[i]);
             list[i] = choices[i];
         }
@@ -113,11 +149,23 @@ public sealed class StockOrderingTerminal : MonoBehaviour
     }
 
     // Checkout credits this same balance, which also funds stock orders.
+    public const int BankruptcyBalance = -100_000;
     public int CashBalance => balance;
+    public int CheckoutIncome { get; private set; }
+    public int StockCosts { get; private set; }
+    public int UnlockCosts { get; private set; }
 
     public void RecordSale(int cents)
     {
+        CheckoutIncome += cents;
         balance += cents;
+        UpdateCashHud();
+    }
+
+    // Deduct the weekly rent from the same balance used for sales and stock purchases.
+    public void PayRent(int cents)
+    {
+        balance -= cents;
         UpdateCashHud();
     }
 
@@ -133,33 +181,88 @@ public sealed class StockOrderingTerminal : MonoBehaviour
         menu.Close();
     }
 
-    // Check funds, send or queue the order, and charge once the order is accepted.
-    void Buy(int productIndex)
+    // Charge a product's unlock fee once without spending money reserved by the cart.
+    bool Unlock(int index, int cartTotal)
     {
-        Product product = catalog[productIndex];
-        if (balance < product.Cost)
+        if (unlockedProducts[index])
         {
-            menu.ShowBalance(balance, "Insufficient store cash.");
-            return;
+            return false;
+        }
+        int unlockCost = catalog[index].UnlockCost;
+        if ((long)cartTotal + unlockCost > balance)
+        {
+            menu.ShowBalance(balance);
+            menu.ShowCashWarning();
+            return false;
         }
 
-        if (pendingOrders.Count == 0 && CanDispatch)
-        {
-            if (!TryFindDropPosition(out Vector3 position))
-            {
-                menu.ShowBalance(balance, "The outdoor delivery path is blocked.");
-                return;
-            }
-            Dispatch(product, position);
-        }
-        else
-        {
-            pendingOrders.Enqueue(product);
-        }
-
-        balance -= product.Cost;
+        unlockedProducts[index] = true;
+        UnlockCosts += unlockCost;
+        balance -= unlockCost;
         UpdateCashHud();
-        menu.ShowBalance(balance, $"Ordered: {product.Name} ×{product.Units}. Look outside to the right of the entrance.");
+        menu.ShowBalance(balance);
+        return true;
+    }
+
+    // Validate the whole cart before dispatching anything or charging the store.
+    bool Buy(int[] quantities)
+    {
+        if (quantities.Length != catalog.Length)
+        {
+            return false;
+        }
+
+        long total = 0;
+        for (int i = 0; i < catalog.Length; i++)
+        {
+            int quantity = quantities[i];
+            if (quantity < 0 || (quantity > 0 && !unlockedProducts[i]))
+            {
+                return false;
+            }
+            total += (long)catalog[i].Cost * quantity;
+        }
+
+        if (total <= 0)
+        {
+            return false;
+        }
+
+        if (total > balance)
+        {
+            menu.ShowBalance(balance);
+            menu.ShowCashWarning();
+            return false;
+        }
+
+        bool dispatchNow = pendingOrders.Count == 0 && CanDispatch;
+        Vector3 drop = default;
+        if (dispatchNow && !TryFindDropPosition(out drop))
+        {
+            return false;
+        }
+
+        // Use the existing outdoor delivery queue for every carton after the first.
+        for (int i = 0; i < catalog.Length; i++)
+        {
+            for (int count = 0; count < quantities[i]; count++)
+            {
+                if (dispatchNow)
+                {
+                    Dispatch(catalog[i], drop);
+                    dispatchNow = false;
+                }
+                else
+                {
+                    pendingOrders.Enqueue(catalog[i]);
+                }
+            }
+        }
+        StockCosts += (int)total;
+        balance -= (int)total;
+        UpdateCashHud();
+        menu.ShowBalance(balance);
+        return true;
     }
 
     // Keep the HUD in sync with the same balance used by the ordering menu.
@@ -181,7 +284,7 @@ public sealed class StockOrderingTerminal : MonoBehaviour
         foreach (RaycastHit hit in Physics.RaycastAll(deliverySpot.position + Vector3.up * scanHeight, Vector3.down,
             scanHeight, ~0, QueryTriggerInteraction.Ignore))
         {
-            if (hit.collider.TryGetComponent(out PickableBox carton) && carton.Units > 0)
+            if (hit.collider.TryGetComponent(out PickableBox carton) && !carton.IsLooseStock && carton.Units > 0)
             {
                 landingY = Mathf.Max(landingY, hit.collider.bounds.max.y);
             }
@@ -198,7 +301,7 @@ public sealed class StockOrderingTerminal : MonoBehaviour
     void Dispatch(Product product, Vector3 position)
     {
         PickableBox carton = Instantiate(cartonPrefab, position, cartonRotation);
-        carton.BeginDeliveryFall(product.Name, product.Units, product.Image, product.ShelfModel, product.Price);
+        carton.BeginDeliveryFall(product.Name, product.Units, product.Image, product.ShelfModel, product.Price, product.RequiresRefrigeration);
         arrivingCarton = carton.GetComponent<Rigidbody>();
         deliveredCount++;
     }

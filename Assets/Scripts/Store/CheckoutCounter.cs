@@ -35,8 +35,12 @@ public sealed class CheckoutCounter : MonoBehaviour
     int tender;
     int changeTotal;
 
+    public int CompletedCheckouts { get; private set; }
     public Vector3 CounterPosition => itemOrigin.position;
     public Transform CashierStand => cashierStand;
+
+    // A shopper becomes exempt from the queue timeout after their first successful scan.
+    public bool HasStartedScanning(CustomerRoute customer) => serving == customer && scanned > 0;
 
     // Reserve a position for each shopper, up to the number of usable queue markers.
     public bool Join(CustomerRoute customer)
@@ -94,7 +98,13 @@ public sealed class CheckoutCounter : MonoBehaviour
     {
         Vector3 position = itemOrigin.position + new Vector3(index % 3 * .235f, 0f, index / 3 * .19f);
         var item = Instantiate(basketItem.Model, position, itemOrigin.rotation * basketItem.Model.transform.rotation, transform);
-        var bounds = item.GetComponentInChildren<Renderer>().bounds;
+        // Some packages have separate geometry for the lid, bottle or wrapping.
+        var renderers = item.GetComponentsInChildren<Renderer>();
+        var bounds = renderers[0].bounds;
+        for (int mesh = 1; mesh < renderers.Length; mesh++)
+        {
+            bounds.Encapsulate(renderers[mesh].bounds);
+        }
         var clickCollider = item.AddComponent<BoxCollider>();
         clickCollider.center = item.transform.InverseTransformPoint(bounds.center);
         clickCollider.size = LocalBoundsSize(item.transform, bounds.size);
@@ -125,7 +135,7 @@ public sealed class CheckoutCounter : MonoBehaviour
         counterProp.SetActive(false);
         Destroy(counterProp);
         scanned++;
-        total += item.Price.UnitCents;
+        total += item.UnitCents;
         if (scanned == serving.Basket.Count)
         {
             BeginPayment();
@@ -240,7 +250,7 @@ public sealed class CheckoutCounter : MonoBehaviour
     }
 
     // Keep the money in the till until the selected change is handed back.
-    long AvailableCash => (long)economy.CashBalance + tender;
+    long AvailableCash => (long)Mathf.Max(0, economy.CashBalance) + tender;
 
     void TakeChange(int cents)
     {
@@ -308,7 +318,12 @@ public sealed class CheckoutCounter : MonoBehaviour
         queue.Remove(customer);
         ClearCounter();
         economy.RecordSale(amount);
-        rating.AdjustTenths(ratingChange);
+        CompletedCheckouts++;
+        // A partial shopping list can still be paid for, but it earns no positive rating.
+        if (ratingChange < 0 || (ratingChange > 0 && !customer.MissedRequestedProduct))
+        {
+            rating.AdjustTenths(ratingChange);
+        }
         customer.CompleteCheckout(ratingChange < 0);
         hud.ShowReceipt(result, $"Till change {Money(amount)}");
     }

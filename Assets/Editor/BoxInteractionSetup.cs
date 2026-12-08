@@ -71,6 +71,10 @@ public static class BoxInteractionSetup
             body.useGravity = true;
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            if (root.GetComponent<BoxAnimation>() == null)
+            {
+                root.AddComponent<BoxAnimation>();
+            }
             if (root.GetComponent<PickableBox>() == null)
             {
                 root.AddComponent<PickableBox>();

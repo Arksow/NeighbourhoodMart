@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Sunny Day Sky
-  m_Shader: {fileID: 106, guid: 0000000000000000f000000000000000, type: 0}
+  m_Shader: {fileID: 4800000, guid: be32e4c6869f4042a83c9bdb69fc2ea1, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords:
@@ -23,10 +23,17 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _DayPanorama:
+        m_Texture: {fileID: 2800000, guid: 3b63d25097c5400ca6fe5046f6bcac45, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _AtmosphereThickness: 1.19
+    - _DayBlend: 1
+    - _DayExposure: 1
+    - _DayRotation: 0
     - _Exposure: 1.26
     - _SunDisk: 2
     - _SunSize: 0.032

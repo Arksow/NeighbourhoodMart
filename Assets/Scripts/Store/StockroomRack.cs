@@ -33,7 +33,7 @@ public sealed class StockroomRack : MonoBehaviour
     // Reserve an empty tier by mounting the carried carton there.
     public bool TryStore(PickableBox carton, int bay)
     {
-        if (!carton.IsHeld || CartonIn(bay) != null)
+        if (!carton.IsHeld || carton.IsLooseStock || CartonIn(bay) != null)
         {
             return false;
         }

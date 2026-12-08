@@ -12,6 +12,7 @@ public sealed class CustomerSpawner : MonoBehaviour
     [SerializeField] Transform entrance;
     [SerializeField] StockOrderingTerminal catalog;
     [SerializeField] CheckoutCounter checkout;
+    [SerializeField] StoreDayFlow storeDay;
     [SerializeField, Range(0f, 1f)] float shopVisitChance = .3f;
     [SerializeField, Min(1)] int maxCustomers = 8;
     [SerializeField, Min(.1f)] float minSpawnDelay = 2.5f;
@@ -62,10 +63,22 @@ public sealed class CustomerSpawner : MonoBehaviour
         var prefab = customerPrefabs[Random.Range(0, customerPrefabs.Length)];
         Quaternion facing = Quaternion.LookRotation(Vector3.ProjectOnPlane(finish.position - start.position, Vector3.up));
         var customer = Instantiate(prefab, start.position, facing, transform);
-        bool wantsToShop = Random.value < shopVisitChance;
+        bool wantsToShop = (storeDay == null || storeDay.IsOpen) && Random.value < shopVisitChance;
         var wanted = wantsToShop ? catalog.ChooseShoppingList() : System.Array.Empty<StockOrderingTerminal.Product>();
-        customer.Begin(shelves, storefront.position, entrance.position, finish.position, wanted, checkout);
+        customer.Begin(shelves, storefront.position, entrance.position, finish.position, wanted, checkout, storeDay);
         customers.Add(customer);
+    }
+
+    // End shopping trips at closing while ordinary pedestrians keep their routes.
+    public void CloseStore()
+    {
+        foreach (var customer in customers)
+        {
+            if (customer != null)
+            {
+                customer.EndShoppingDay();
+            }
+        }
     }
 
     // Leave a small gap at spawn points so new agents do not overlap.

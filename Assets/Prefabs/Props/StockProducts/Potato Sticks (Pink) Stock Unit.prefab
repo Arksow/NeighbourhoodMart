@@ -1,0 +1,108 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1064204240677482799
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8041201487834926246}
+  m_Layer: 0
+  m_Name: Potato Sticks (Pink) Stock Unit
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8041201487834926246
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1064204240677482799}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 3255011920406722788}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &5263981862427971067
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 8041201487834926246}
+    m_Modifications:
+    - target: {fileID: 1653591932520476345, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_Name
+      value: ja03_jaga03_white
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0.10922772
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0.10922772
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0.10922772
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -7.019496e-12
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.0000000037252903
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -2.669054e-10
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.00000004371139
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: b4bc314139009432caf9972726c91674, type: 3}
+--- !u!4 &3255011920406722788 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 7215131115606996255, guid: b4bc314139009432caf9972726c91674, type: 3}
+  m_PrefabInstance: {fileID: 5263981862427971067}
+  m_PrefabAsset: {fileID: 0}

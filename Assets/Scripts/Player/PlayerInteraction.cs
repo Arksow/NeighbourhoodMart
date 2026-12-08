@@ -16,6 +16,9 @@ public sealed class PlayerInteraction : MonoBehaviour
     PickableBox heldBox;
     PickableBox aimedBox;
     SalesShelf aimedShelf;
+    StoreHoursSign aimedHoursSign;
+    FridgeDoor aimedFridgeDoor;
+    bool dayReportOpen;
     ShelfPriceTag aimedPriceTag;
     CheckoutTarget aimedCheckout;
     CheckoutCounter checkoutCounter;
@@ -75,6 +78,10 @@ public sealed class PlayerInteraction : MonoBehaviour
     // Follow the camera and route input to world targets, including the checkout and drawer.
     void LateUpdate()
     {
+        if (dayReportOpen)
+        {
+            return;
+        }
         if (heldBox != null)
         {
             heldBox.FollowAnchor();
@@ -133,7 +140,7 @@ public sealed class PlayerInteraction : MonoBehaviour
         }
         if (heldBox != null)
         {
-            SetFeedback("Put down the carton before entering cashier mode");
+            SetFeedback("Put down what you are carrying before entering cashier mode");
             return true;
         }
         if (!playerController.TryEnterCashier(checkoutCounter.CashierStand))
@@ -182,6 +189,16 @@ public sealed class PlayerInteraction : MonoBehaviour
     // Handle left-click targets before the same input can pick up a carton.
     bool TryClickTarget()
     {
+        if (aimedFridgeDoor != null)
+        {
+            aimedFridgeDoor.Toggle();
+            return true;
+        }
+        if (aimedHoursSign != null)
+        {
+            aimedHoursSign.Click();
+            return true;
+        }
         if (aimedCheckout != null)
         {
             return true;
@@ -203,7 +220,7 @@ public sealed class PlayerInteraction : MonoBehaviour
         {
             return TryPickUp();
         }
-        if (aimedRack != null)
+        if (aimedRack != null && !heldBox.IsLooseStock)
         {
             StoreHeldCarton();
             return true;
@@ -253,6 +270,8 @@ public sealed class PlayerInteraction : MonoBehaviour
     {
         aimedBox = null;
         aimedShelf = null;
+        aimedHoursSign = null;
+        aimedFridgeDoor = null;
         aimedCheckout = null;
         aimedPriceTag = null;
         aimedRack = null;
@@ -260,9 +279,16 @@ public sealed class PlayerInteraction : MonoBehaviour
         Ray aimRay = viewCamera.ViewportPointToRay(new Vector3(.5f, .5f, 0f));
         if (TryGetWorldHit(aimRay, reach, out RaycastHit hit))
         {
+            // The glass blocks access to the shelves. Only the handle toggles the door.
+            FridgeDoor fridgeDoor = hit.collider.GetComponent<FridgeDoor>();
+            if (fridgeDoor != null && fridgeDoor.IsHandle(hit.collider))
+            {
+                aimedFridgeDoor = fridgeDoor;
+            }
+            aimedHoursSign = hit.collider.GetComponent<StoreHoursSign>();
             aimedTerminal = hit.collider.GetComponentInParent<StockOrderingTerminal>();
             aimedBox = hit.collider.GetComponentInParent<PickableBox>();
-            aimedShelf = hit.collider.GetComponentInParent<SalesShelf>();
+            aimedShelf = fridgeDoor == null ? hit.collider.GetComponentInParent<SalesShelf>() : null;
             aimedCheckout = hit.collider.GetComponent<CheckoutTarget>();
             aimedPriceTag = hit.collider.GetComponent<ShelfPriceTag>();
             aimedRack = hit.collider.GetComponentInParent<StockroomRack>();
@@ -282,9 +308,13 @@ public sealed class PlayerInteraction : MonoBehaviour
             const string exitHint = "E / Esc: leave cashier mode";
             message = aimedCheckout != null ? $"{aimedCheckout.Prompt}   ·   {exitHint}" : exitHint;
         }
+        else if (aimedHoursSign != null)
+        {
+            message = aimedHoursSign.Prompt;
+        }
         else if (CanReachCashier())
         {
-            message = heldBox == null ? "E: enter cashier mode" : "Put down the carton to enter cashier mode";
+            message = heldBox == null ? "E: enter cashier mode" : "Put down what you are carrying to enter cashier mode";
         }
         else if (aimedCheckout != null)
         {
@@ -294,7 +324,7 @@ public sealed class PlayerInteraction : MonoBehaviour
         {
             message = "Left click: order stock";
         }
-        else if (aimedRack != null)
+        else if (aimedRack != null && (heldBox == null || !heldBox.IsLooseStock))
         {
             message = heldBox != null
                 ? (aimedBox == null ? "Left click: store carton" : "Aim at an empty rack tier")
@@ -306,9 +336,16 @@ public sealed class PlayerInteraction : MonoBehaviour
         }
         else if (heldBox != null)
         {
-            message = aimedShelf != null && heldBox.Units > 0
-                ? "Hold left click: stock shelf  ·  F: drop carton"
-                : "F: drop carton";
+            if (heldBox.IsLooseStock)
+            {
+                message = aimedShelf != null ? "Left click: restock item  ·  F: drop item" : "F: drop item";
+            }
+            else
+            {
+                message = aimedShelf != null && heldBox.Units > 0
+                    ? "Hold left click: stock shelf  ·  F: drop carton"
+                    : "F: drop carton";
+            }
         }
         else
         {
@@ -316,6 +353,18 @@ public sealed class PlayerInteraction : MonoBehaviour
                 ? "Left click: pick up box"
                 : $"Left click: pick up {aimedBox.Contents} ×{aimedBox.Units}";
         }
+    }
+
+    // Let the day report take over the cursor, including when a shop panel or checkout was active.
+    public void SetDayReportOpen(bool open)
+    {
+        if (open)
+        {
+            if (InCashierMode) LeaveCashierMode();
+            if (MenuOpen) CloseMenu();
+        }
+        dayReportOpen = open;
+        SetMenuControls(open);
     }
 
     // Suspend world input while either shop panel has focus.
@@ -453,7 +502,7 @@ public sealed class PlayerInteraction : MonoBehaviour
             return;
         }
         Vector3 dropPosition = transform.position + transform.forward * .85f + Vector3.up;
-        Quaternion dropRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f) * Quaternion.Euler(-90f, 0f, 0f);
+        Quaternion dropRotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f) * heldBox.CarryRotation;
         // Check the route as well as the destination to prevent dropping through a wall.
         Vector3 route = dropPosition - viewCamera.transform.position;
         if (TryGetWorldHit(new Ray(viewCamera.transform.position, route.normalized), route.magnitude, out _)
@@ -493,7 +542,11 @@ public sealed class PlayerInteraction : MonoBehaviour
     void OnGUI()
     {
         string hint = Time.unscaledTime < feedbackUntil && !string.IsNullOrEmpty(feedback) ? feedback : message;
-        if (MenuOpen || string.IsNullOrEmpty(hint))
+        if (dayReportOpen || MenuOpen)
+        {
+            return;
+        }
+        if (string.IsNullOrEmpty(hint))
         {
             return;
         }
@@ -507,7 +560,7 @@ public sealed class PlayerInteraction : MonoBehaviour
     {
         if (heldBox != null && holdAnchor != null)
         {
-            heldBox.Drop(holdAnchor.position, Quaternion.Euler(0f, transform.eulerAngles.y, 0f) * Quaternion.Euler(-90f, 0f, 0f));
+            heldBox.Drop(holdAnchor.position, Quaternion.Euler(0f, transform.eulerAngles.y, 0f) * heldBox.CarryRotation);
         }
         if (holdAnchor != null)
         {

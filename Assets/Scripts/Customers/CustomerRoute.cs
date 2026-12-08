@@ -9,6 +9,10 @@ public sealed class CustomerRoute : MonoBehaviour
     enum Stop { Storefront, Inside, PreviewShelf, LookingAround, Shelf, Browsing, Checkout, WaitingAtCheckout, BackOutside, End }
 
     const float ShelfCheckSeconds = 10f;
+    const float CheckoutWarningSeconds = 60f;
+    const float CheckoutLeaveSeconds = 90f;
+    const int MinimumPriceTolerancePercent = 135;
+    const int MaximumPriceTolerancePercent = 180;
     static readonly int Moving = Animator.StringToHash("Moving");
     [SerializeField] Animator animator;
     [SerializeField] Sprite missingProductReaction;
@@ -20,13 +24,17 @@ public sealed class CustomerRoute : MonoBehaviour
     StockOrderingTerminal.Product[] shoppingList;
     readonly List<BasketItem> basket = new List<BasketItem>();
     CheckoutCounter checkout;
+    StoreDayFlow storeDay;
     SalesShelf selectedShelf;
     int shoppingIndex;
     int unitsWanted;
     bool foundWantedProduct;
     bool triedBusyShelfDetour;
+    bool complainedAboutPrice;
+    int priceTolerancePercent;
     int queuePosition = -1;
     public IReadOnlyList<BasketItem> Basket => basket;
+    public bool MissedRequestedProduct { get; private set; }
     Vector3 storefront;
     Vector3 entrance;
     Vector3 end;
@@ -35,6 +43,8 @@ public sealed class CustomerRoute : MonoBehaviour
     Stop stop;
     float browseEnd;
     float legDeadline;
+    float checkoutWaitStarted = -1f;
+    bool warnedAboutCheckout;
 
 
     // Only an entering or exiting shopper needs the automatic doors to open.
@@ -43,13 +53,15 @@ public sealed class CustomerRoute : MonoBehaviour
 
     // Start from the assigned sidewalk end and remember the optional shopping goal.
     public void Begin(SalesShelf[] salesShelves, Vector3 sidewalkCenter, Vector3 insideDoor, Vector3 destinationEnd,
-        StockOrderingTerminal.Product[] goals, CheckoutCounter counter)
+        StockOrderingTerminal.Product[] goals, CheckoutCounter counter, StoreDayFlow day = null)
     {
         agent = GetComponent<NavMeshAgent>();
         path = new NavMeshPath();
         shelves = salesShelves;
         shoppingList = goals;
         checkout = counter;
+        storeDay = day;
+        priceTolerancePercent = Random.Range(MinimumPriceTolerancePercent, MaximumPriceTolerancePercent + 1);
         storefront = sidewalkCenter;
         entrance = insideDoor;
         end = destinationEnd;
@@ -70,6 +82,10 @@ public sealed class CustomerRoute : MonoBehaviour
         animator.SetBool(Moving, agent.velocity.sqrMagnitude > .01f);
         if (stop == Stop.Checkout || stop == Stop.WaitingAtCheckout)
         {
+            if (CheckCheckoutWait(Time.time))
+            {
+                return;
+            }
             UpdateQueuePosition();
             if (stop == Stop.WaitingAtCheckout)
             {
@@ -121,6 +137,7 @@ public sealed class CustomerRoute : MonoBehaviour
                 MoveTo(shoppingList.Length > 0 ? Stop.Inside : Stop.End, shoppingList.Length > 0 ? entrance : end);
                 break;
             case Stop.Inside:
+                storeDay?.RecordVisit();
                 if (!TryBrowseDisplay(Stop.PreviewShelf))
                 {
                     NextProduct();
@@ -133,6 +150,10 @@ public sealed class CustomerRoute : MonoBehaviour
                 PauseAt(Stop.Browsing, ShelfCheckSeconds);
                 break;
             case Stop.Checkout:
+                if (checkoutWaitStarted < 0f)
+                {
+                    checkoutWaitStarted = Time.time;
+                }
                 PauseAt(Stop.WaitingAtCheckout, 0f);
                 break;
             case Stop.BackOutside:
@@ -215,6 +236,17 @@ public sealed class CustomerRoute : MonoBehaviour
     void FinishShelfCheck()
     {
         SalesShelf checkedShelf = selectedShelf;
+        if (checkedShelf != null && checkedShelf.Stocks(wanted.ShelfModel) &&
+            wanted.Price.UnitCents * 100L > wanted.Price.UnitCostCents * (long)priceTolerancePercent)
+        {
+            // All shelves share this price, so skip this product and continue shopping.
+            storeDay?.RecordOverpricedProduct(!complainedAboutPrice);
+            complainedAboutPrice = true;
+            CustomerReaction.Show(transform, animator.transform, agent.height + .19f, missingProductReaction);
+            NextProduct();
+            return;
+        }
+
         while (unitsWanted > 0 && checkedShelf != null)
         {
             var item = checkedShelf.TakeUnit(wanted.ShelfModel);
@@ -249,6 +281,46 @@ public sealed class CustomerRoute : MonoBehaviour
         NextProduct();
     }
 
+    // Wait independently in line until this shopper's first item is scanned.
+    bool CheckCheckoutWait(float now)
+    {
+        if (checkoutWaitStarted < 0f || checkout == null || checkout.HasStartedScanning(this))
+        {
+            return false;
+        }
+
+        float waited = now - checkoutWaitStarted;
+        if (waited >= CheckoutLeaveSeconds)
+        {
+            CustomerReaction.Show(transform, animator.transform, agent.height + .19f, missingProductReaction);
+            DropBasket();
+            LeaveShop();
+            return true;
+        }
+        if (waited >= CheckoutWarningSeconds && !warnedAboutCheckout)
+        {
+            warnedAboutCheckout = true;
+            CustomerReaction.Show(transform, animator.transform, agent.height + .19f, missingProductReaction);
+        }
+        return false;
+    }
+
+    // Scatter each unpaid unit on the walkable floor near the shopper's position.
+    void DropBasket()
+    {
+        for (int i = 0; i < basket.Count; i++)
+        {
+            Vector3 spread = Quaternion.Euler(0f, i * 137.5f, 0f) * Vector3.forward * (.28f + .08f * (i % 3));
+            Vector3 floor = transform.position;
+            if (NavMesh.SamplePosition(floor + spread, out var hit, .25f, agent.areaMask))
+            {
+                floor = hit.position;
+            }
+            basket[i].DropToFloor(floor + Vector3.up * (.34f + .07f * i));
+        }
+        basket.Clear();
+    }
+
     // Guide waiting customers to their current position in the cashier queue.
     void UpdateQueuePosition()
     {
@@ -272,6 +344,21 @@ public sealed class CustomerRoute : MonoBehaviour
             CustomerReaction.Show(transform, animator.transform, agent.height + .19f, missingProductReaction);
         }
         SettleBasket(true);
+        LeaveShop();
+    }
+
+    // Send approaching shoppers past the store, and route those inside back out.
+    public void EndShoppingDay()
+    {
+        if (shoppingList.Length == 0 || stop == Stop.BackOutside || stop == Stop.End)
+        {
+            return;
+        }
+        if (stop == Stop.Storefront)
+        {
+            MoveTo(Stop.End, end);
+            return;
+        }
         LeaveShop();
     }
 
@@ -306,6 +393,8 @@ public sealed class CustomerRoute : MonoBehaviour
     // Show a reaction only for a shopper who did not find the desired product.
     void ShowMissingProduct()
     {
+        MissedRequestedProduct = true;
+        storeDay?.RecordMissingProduct();
         CustomerReaction.Show(transform, animator.transform, agent.height + .19f, missingProductReaction);
     }
 

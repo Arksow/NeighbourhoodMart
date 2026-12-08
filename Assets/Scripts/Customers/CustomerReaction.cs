@@ -19,8 +19,8 @@ public sealed class CustomerReaction : MonoBehaviour
         }
 
         var marker = new GameObject("Product Unavailable Reaction", typeof(SpriteRenderer));
-        marker.transform.SetParent(shopper, false);
         marker.GetComponent<SpriteRenderer>().sprite = icon;
+        marker.transform.SetParent(shopper, false);
         var reaction = marker.AddComponent<CustomerReaction>();
         reaction.visual = visual;
         reaction.height = height;

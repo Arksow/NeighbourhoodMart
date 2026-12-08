@@ -11,6 +11,7 @@ public sealed class DayNightCycle : MonoBehaviour
     [SerializeField, Min(30f), Tooltip("Real-time seconds for one full in-game day.")]
     float secondsPerDay = 480f;
     [SerializeField, Range(0f, 23.99f)] float startingHour = 8f;
+    [SerializeField, Range(0.01f, 24f)] float closingHour = 20f;
     [SerializeField] Text clockText;
     [SerializeField] Light sun;
     [SerializeField] Light[] exteriorLights;
@@ -27,9 +28,14 @@ public sealed class DayNightCycle : MonoBehaviour
     static readonly int SkyTint = Shader.PropertyToID("_SkyTint");
     static readonly int GroundColor = Shader.PropertyToID("_GroundColor");
     static readonly int Exposure = Shader.PropertyToID("_Exposure");
+    static readonly int DayBlend = Shader.PropertyToID("_DayBlend");
 
     double elapsedMinutes;
     int displayedMinute = -1;
+    int dayNumber = 1;
+    bool trading;
+    double ClosingMinute => Mathf.Clamp(closingHour, startingHour + .01f, 24f) * 60d;
+    public bool HasReachedClosingTime => elapsedMinutes >= ClosingMinute;
     float daytimeIntensity;
     Material originalSky;
     Material runtimeSky;
@@ -55,12 +61,33 @@ public sealed class DayNightCycle : MonoBehaviour
     // Advance with gameplay time and update the visuals from the same clock.
     void Update()
     {
-        elapsedMinutes += Time.deltaTime * (MinutesPerDay / secondsPerDay);
+        if (!trading)
+        {
+            return;
+        }
+
+        elapsedMinutes = System.Math.Min(ClosingMinute, elapsedMinutes + Time.deltaTime * (MinutesPerDay / secondsPerDay));
         UpdateClock();
         UpdateLighting();
     }
 
-    // Show the current day and 24-hour time, with midnight starting the next day.
+    // Reset to opening time while the player prepares, then advance only during trading.
+    public void PrepareDay(int day)
+    {
+        dayNumber = day;
+        elapsedMinutes = startingHour * 60d;
+        SetTrading(false);
+        displayedMinute = -1;
+        UpdateClock();
+        UpdateLighting();
+    }
+
+    public void SetTrading(bool open)
+    {
+        trading = open;
+    }
+
+    // Display the current day and time.
     void UpdateClock()
     {
         int minute = (int)elapsedMinutes;
@@ -70,9 +97,7 @@ public sealed class DayNightCycle : MonoBehaviour
         }
 
         displayedMinute = minute;
-        int day = minute / MinutesPerDay + 1;
-        int timeOfDay = minute % MinutesPerDay;
-        clockText.text = $"Day {day}  ·  {timeOfDay / 60:00}:{timeOfDay % 60:00}";
+        clockText.text = $"Day {dayNumber}  ·  {minute / 60:00}:{minute % 60:00}";
     }
 
     // Move the sun and blend the sky, ambient light and exterior lamp intensity.
@@ -100,6 +125,12 @@ public sealed class DayNightCycle : MonoBehaviour
             runtimeSky.SetColor(SkyTint, Color.Lerp(skyTint, Twilight, twilight * .30f));
             runtimeSky.SetColor(GroundColor, Color.Lerp(NightGround, DayGround, daylight));
             runtimeSky.SetFloat(Exposure, Mathf.Lerp(.14f, 1.26f, daylight));
+
+            // Fade the sunny panorama in after sunrise and out before sunset.
+            if (runtimeSky.HasProperty(DayBlend))
+            {
+                runtimeSky.SetFloat(DayBlend, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(10f, 32f, elevation)));
+            }
         }
 
         // Exterior fixtures turn on at dusk and switch off after sunrise.

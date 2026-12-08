@@ -12,11 +12,14 @@ public sealed class SalesShelf : MonoBehaviour
         public GameObject Model;
         public string Name;
         public RetailPrice Price;
+        public bool RequiresRefrigeration;
         public ShelfPriceTag Tag;
         public GameObject[] Units;
     }
 
     [SerializeField] Transform[] tiers;
+    [SerializeField] bool refrigerated;
+    [SerializeField] float priceTagSideOffset;
     Row[] rows;
     CustomerRoute browsingCustomer;
 
@@ -74,6 +77,12 @@ public sealed class SalesShelf : MonoBehaviour
     // Use the height of the aim to select a whole row, including its occupied spots.
     public string StockOne(PickableBox carton, Vector3 point)
     {
+        // Chilled stock can only be placed on refrigerated displays.
+        if (carton.RequiresRefrigeration && !refrigerated)
+        {
+            return "";
+        }
+
         if (carton.Units == 0 || carton.ShelfModel == null)
         {
             return "This carton has no products to stock.";
@@ -111,7 +120,9 @@ public sealed class SalesShelf : MonoBehaviour
         Transform facingMarker = tier.GetChild(freeSpot % facingCount);
         int depth = freeSpot / facingCount;
         Vector3 position = facingMarker.position + tier.forward * ((1 - depth) * DepthSpacing);
-        GameObject item = Instantiate(model, position, facingMarker.rotation * model.transform.rotation);
+        // Stock prefabs face local -Z. Point that face straight out toward the aisle.
+        Quaternion aisleFacing = Quaternion.LookRotation(-tier.forward, Vector3.up);
+        GameObject item = Instantiate(model, position, aisleFacing);
         item.transform.SetParent(facingMarker, true);
         row.Units[freeSpot] = item;
         if (row.Model != model)
@@ -124,10 +135,11 @@ public sealed class SalesShelf : MonoBehaviour
             row.Model = model;
             row.Name = carton.Contents;
             row.Price = carton.SellingPrice;
+            row.RequiresRefrigeration = carton.RequiresRefrigeration;
             row.Tag = row.Price == null ? null : AddPriceTag(tier, row.Price);
         }
         carton.RemoveUnit();
-        return carton.Units == 0 ? "Last unit stocked." : "";
+        return carton.Units == 0 && !carton.IsLooseStock ? "Last unit stocked." : "";
     }
 
     // Each row starts at its shelf board and extends up to the next one.
@@ -158,7 +170,7 @@ public sealed class SalesShelf : MonoBehaviour
             return null;
         }
         item.SetActive(false);
-        return new BasketItem(item, product, rows[index].Price);
+        return new BasketItem(item, product, rows[index].Price, rows[index].RequiresRefrigeration);
     }
 
     GameObject FindAvailableUnit(GameObject product, out int rowIndex)
@@ -181,7 +193,7 @@ public sealed class SalesShelf : MonoBehaviour
         return null;
     }
 
-    // Mount each tag under the center of its own shelf row, in front of the fixture collider.
+    // Mount tags on the front shelf rail, behind the glass on refrigerated units.
     ShelfPriceTag AddPriceTag(Transform tier, RetailPrice price)
     {
         Bounds bounds = GetComponent<BoxCollider>().bounds;
@@ -189,7 +201,8 @@ public sealed class SalesShelf : MonoBehaviour
         Vector3 position = tier.position;
         float depth = Mathf.Abs(front.x) * bounds.extents.x + Mathf.Abs(front.z) * bounds.extents.z;
         position += front * (depth + .012f - Vector3.Dot(position - bounds.center, front));
-        position.y -= .045f;
+        position += tier.right * priceTagSideOffset;
+        position.y -= refrigerated ? .031f : .045f;
         return ShelfPriceTag.Place(transform, position, tier.rotation, price);
     }
 }
