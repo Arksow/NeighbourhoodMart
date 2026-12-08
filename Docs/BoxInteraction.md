@@ -23,21 +23,9 @@ The embedded camera Model and NodeAttribute were removed from the working metal 
 
 No gameplay script was removed. The Interact Hold requirement and embedded shelf camera were removed. Player-body visibility remains as configured. GameplayCursor now locks and hides the pointer whenever gameplay is focused, with no gameplay Escape shortcut to unlock it. Unity Editor itself reserves Escape to release Game-view capture; this editor behaviour is separate from the built game. Losing application focus or stopping Play Mode restores the desktop pointer.
 
-## Verification
-
-NeighbourhoodMart > Set Up Box Interaction And Crosshair explicitly configures shared prefabs and saves the active scene. The downloaded-props rebuild reapplies this setup after rebuilding animation.
-
-In Play Mode, NeighbourhoodMart > Verify Box Pickup And Crosshair exercises the actual component with a virtual mouse and keyboard through a copy of InputSystem_Actions. It checks left-click pickup, F drop, held Transform and Rigidbody tracking across 90 moving and turning physics steps, animation requests, Rigidbody/collider state, floor settling, support for all 15 stocked cartons, rejected overlap and out-of-range attempts, centred circular dot, and one active camera. Report: Library/BoxInteractionVerification.txt.
-
-NeighbourhoodMart > Verify Delivery Box Animation checks actual flap playback separately. This implementation is local single-player interaction; networking and transferring food from boxes to shelves are later mechanics.
-
 ## Carry movement and shelf capacity fix
 
 Held boxes disable Rigidbody interpolation and explicitly synchronize their physics pose to the camera anchor after camera movement. Dropping restores the original interpolation setting. This prevents a previous physics pose from pulling the held box away while the player moves.
-
-The metal shelf now has one row of three boxes on each of its five trays: 15 boxes total, with no vertical stacks. The editor arrangement and verification enforce this layout. Food shelf contents are unchanged.
-
-Prepare Live Pickup Walk Test positions the player in front of a stocked box in Play Mode. Use real left click, WASD and F input; Library/LivePickupVerification.txt records pickup, movement, drop, carry-position error and cursor state across actual gameplay frames. These test positions are discarded when exiting Play Mode.
 
 ## Character carry animation
 

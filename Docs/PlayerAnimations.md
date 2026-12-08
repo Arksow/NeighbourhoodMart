@@ -33,8 +33,6 @@ Texture: `Assets/Textures/Player/peopleColors.png`. Character material: `Assets/
 
 Open Assets/Scenes/MainGame.unity, press Play and click the Game view. Use WASD or arrows to walk; hold Shift to jog. All controls come from `Assets/InputSystem_Actions.inputactions`, through PlayerInput on the player prefab (default map: Player). Gamepad movement uses the left stick; Sprint uses left stick press. The controller creates no bindings in code. The floor is 20 x 20 units with colliders and low boundary walls. The player uses CharacterController gravity and a follow camera; root motion is disabled. Walk/jog speed is editable on the player component. The on-screen test controls can be hidden with Show Test Controls in its Inspector.
 
-Aislehaven > Set Up Player Movement Test can recreate the known setup if needed. Neither setup menu runs automatically. This is local movement; multiplayer and item interaction are not wired yet.
-
 ## Input for mechanics
 
 Edit InputSystem_Actions in Unity to change bindings. Player/Move and Player/Sprint already drive locomotion. The Player Input component uses Invoke Unity Events; expand Events > Player to connect mechanic component methods to Interact, Attack, Next, Previous, and other existing actions. Interact is a Hold action (E / gamepad north button); connect a callback that checks context.performed to perform the interaction only after the hold completes. Sprint is left Shift / left stick press. Jump and Crouch remain available in the asset but have no gameplay implementation yet. No item pickup, checkout or other shop logic has been added.
