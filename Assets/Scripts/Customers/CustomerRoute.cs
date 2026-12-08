@@ -6,7 +6,7 @@ using UnityEngine.AI;
 [RequireComponent(typeof(NavMeshAgent))]
 public sealed class CustomerRoute : MonoBehaviour
 {
-    enum Stop { Storefront, Inside, PreviewShelf, LookingAround, Shelf, Browsing, Checkout, WaitingAtCheckout, BackOutside, End }
+    enum Stop { CrossingApproach, WaitingToCross, Crossing, Storefront, Inside, PreviewShelf, LookingAround, Shelf, Browsing, Checkout, WaitingAtCheckout, BackOutside, End }
 
     const float ShelfCheckSeconds = 10f;
     const float CheckoutWarningSeconds = 60f;
@@ -25,6 +25,7 @@ public sealed class CustomerRoute : MonoBehaviour
     readonly List<BasketItem> basket = new List<BasketItem>();
     CheckoutCounter checkout;
     StoreDayFlow storeDay;
+    PedestrianCrossing crossing;
     SalesShelf selectedShelf;
     int shoppingIndex;
     int unitsWanted;
@@ -53,7 +54,8 @@ public sealed class CustomerRoute : MonoBehaviour
 
     // Start from the assigned sidewalk end and remember the optional shopping goal.
     public void Begin(SalesShelf[] salesShelves, Vector3 sidewalkCenter, Vector3 insideDoor, Vector3 destinationEnd,
-        StockOrderingTerminal.Product[] goals, CheckoutCounter counter, StoreDayFlow day = null)
+        StockOrderingTerminal.Product[] goals, CheckoutCounter counter, StoreDayFlow day = null,
+        PedestrianCrossing roadCrossing = null, bool stayOnFarSide = false)
     {
         agent = GetComponent<NavMeshAgent>();
         path = new NavMeshPath();
@@ -61,6 +63,7 @@ public sealed class CustomerRoute : MonoBehaviour
         shoppingList = goals;
         checkout = counter;
         storeDay = day;
+        crossing = roadCrossing;
         priceTolerancePercent = Random.Range(MinimumPriceTolerancePercent, MaximumPriceTolerancePercent + 1);
         storefront = sidewalkCenter;
         entrance = insideDoor;
@@ -68,7 +71,14 @@ public sealed class CustomerRoute : MonoBehaviour
         agent.speed = Random.Range(1.25f, 1.65f);
         agent.avoidancePriority = Random.Range(30, 70);
         gameObject.name = goals.Length > 0 ? "Customer · Shopping" : "Pedestrian";
-        MoveTo(Stop.Storefront, storefront);
+        if (crossing != null)
+        {
+            MoveTo(Stop.CrossingApproach, crossing.FarCurb);
+        }
+        else
+        {
+            MoveTo(stayOnFarSide ? Stop.End : Stop.Storefront, stayOnFarSide ? end : storefront);
+        }
     }
 
     // Advance once a waypoint is reached, and face the shelf while browsing.
@@ -80,6 +90,15 @@ public sealed class CustomerRoute : MonoBehaviour
         }
 
         animator.SetBool(Moving, agent.velocity.sqrMagnitude > .01f);
+        if (stop == Stop.WaitingToCross)
+        {
+            Face(crossing.StoreCurb);
+            if (crossing.TryCross(this))
+            {
+                MoveTo(Stop.Crossing, crossing.StoreCurb);
+            }
+            return;
+        }
         if (stop == Stop.Checkout || stop == Stop.WaitingAtCheckout)
         {
             if (CheckCheckoutWait(Time.time))
@@ -133,6 +152,13 @@ public sealed class CustomerRoute : MonoBehaviour
     {
         switch (stop)
         {
+            case Stop.CrossingApproach:
+                PauseAt(Stop.WaitingToCross, 0f);
+                break;
+            case Stop.Crossing:
+                crossing.Release(this);
+                MoveTo(Stop.Storefront, storefront);
+                break;
             case Stop.Storefront:
                 MoveTo(shoppingList.Length > 0 ? Stop.Inside : Stop.End, shoppingList.Length > 0 ? entrance : end);
                 break;
@@ -359,6 +385,11 @@ public sealed class CustomerRoute : MonoBehaviour
             MoveTo(Stop.End, end);
             return;
         }
+        if (stop == Stop.CrossingApproach || stop == Stop.WaitingToCross || stop == Stop.Crossing)
+        {
+            shoppingList = System.Array.Empty<StockOrderingTerminal.Product>();
+            return;
+        }
         LeaveShop();
     }
 
@@ -488,7 +519,7 @@ public sealed class CustomerRoute : MonoBehaviour
     void LeaveAfterFailedRoute()
     {
         ReleaseShelf();
-        if (stop == Stop.End)
+        if (stop == Stop.End || stop == Stop.CrossingApproach || stop == Stop.Crossing)
         {
             Destroy(gameObject);
         }
@@ -503,6 +534,7 @@ public sealed class CustomerRoute : MonoBehaviour
     // Free the shelf immediately if the customer is disabled or removed.
     void OnDisable()
     {
+        crossing?.Release(this);
         ReleaseShelf();
     }
 

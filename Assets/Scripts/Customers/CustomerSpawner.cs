@@ -8,6 +8,10 @@ public sealed class CustomerSpawner : MonoBehaviour
     [SerializeField] CustomerRoute[] customerPrefabs;
     [SerializeField] Transform westEnd;
     [SerializeField] Transform eastEnd;
+    [SerializeField] Transform farWestEnd;
+    [SerializeField] Transform farEastEnd;
+    [SerializeField] PedestrianCrossing crossing;
+    [SerializeField, Range(0f, 1f)] float passersCrossChance = .35f;
     [SerializeField] Transform storefront;
     [SerializeField] Transform entrance;
     [SerializeField] StockOrderingTerminal catalog;
@@ -49,8 +53,11 @@ public sealed class CustomerSpawner : MonoBehaviour
     void SpawnCustomer()
     {
         bool eastbound = Random.value < .5f;
-        Transform start = eastbound ? westEnd : eastEnd;
-        Transform finish = eastbound ? eastEnd : westEnd;
+        bool farSide = crossing != null && Random.value < .5f;
+        Transform west = farSide ? farWestEnd : westEnd;
+        Transform east = farSide ? farEastEnd : eastEnd;
+        Transform start = eastbound ? west : east;
+        Transform finish = eastbound ? east : west;
         if (!CanSpawnAt(start.position))
         {
             (start, finish) = (finish, start);
@@ -65,7 +72,13 @@ public sealed class CustomerSpawner : MonoBehaviour
         var customer = Instantiate(prefab, start.position, facing, transform);
         bool wantsToShop = (storeDay == null || storeDay.IsOpen) && Random.value < shopVisitChance;
         var wanted = wantsToShop ? catalog.ChooseShoppingList() : System.Array.Empty<StockOrderingTerminal.Product>();
-        customer.Begin(shelves, storefront.position, entrance.position, finish.position, wanted, checkout, storeDay);
+        bool usesCrossing = farSide && (wanted.Length > 0 || Random.value < passersCrossChance);
+        if (usesCrossing)
+        {
+            finish = finish == farEastEnd ? eastEnd : westEnd;
+        }
+        customer.Begin(shelves, storefront.position, entrance.position, finish.position, wanted, checkout, storeDay,
+            usesCrossing ? crossing : null, farSide && !usesCrossing);
         customers.Add(customer);
     }
 

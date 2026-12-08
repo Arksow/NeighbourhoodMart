@@ -12,6 +12,8 @@ public sealed class DayNightCycle : MonoBehaviour
     float secondsPerDay = 480f;
     [SerializeField, Range(0f, 23.99f)] float startingHour = 8f;
     [SerializeField, Range(0.01f, 24f)] float closingHour = 20f;
+    [SerializeField, Min(0f), Tooltip("Cloud panorama drift in degrees per real-time second.")]
+    float cloudDriftSpeed = 1f;
     [SerializeField] Text clockText;
     [SerializeField] Light sun;
     [SerializeField] Light[] exteriorLights;
@@ -29,6 +31,7 @@ public sealed class DayNightCycle : MonoBehaviour
     static readonly int GroundColor = Shader.PropertyToID("_GroundColor");
     static readonly int Exposure = Shader.PropertyToID("_Exposure");
     static readonly int DayBlend = Shader.PropertyToID("_DayBlend");
+    static readonly int DayRotation = Shader.PropertyToID("_DayRotation");
 
     double elapsedMinutes;
     int displayedMinute = -1;
@@ -39,6 +42,8 @@ public sealed class DayNightCycle : MonoBehaviour
     float daytimeIntensity;
     Material originalSky;
     Material runtimeSky;
+    bool canRotateClouds;
+    float cloudRotation;
 
     // Set the starting time and make a scene-local copy of the sky material.
     void Awake()
@@ -53,14 +58,25 @@ public sealed class DayNightCycle : MonoBehaviour
         {
             runtimeSky = new Material(originalSky);
             RenderSettings.skybox = runtimeSky;
+            canRotateClouds = runtimeSky.HasProperty(DayRotation);
+            if (canRotateClouds)
+            {
+                cloudRotation = runtimeSky.GetFloat(DayRotation);
+            }
         }
         UpdateClock();
         UpdateLighting();
     }
 
-    // Advance with gameplay time and update the visuals from the same clock.
+    // Let clouds drift during morning prep as well as during trading.
     void Update()
     {
+        if (canRotateClouds && cloudDriftSpeed > 0f && Time.deltaTime > 0f)
+        {
+            cloudRotation = Mathf.Repeat(cloudRotation + cloudDriftSpeed * Time.deltaTime, 360f);
+            runtimeSky.SetFloat(DayRotation, cloudRotation);
+        }
+
         if (!trading)
         {
             return;
